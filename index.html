@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>炫彩打砖块</title>
+  <!-- Tailwind CSS CDN 用于快速美化界面 -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Font Awesome 图标库 -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  
+  <style>
+    /* 游戏画布核心样式 */
+    #gameCanvas {
+      max-width: 100%;
+      height: auto;
+      border: 3px solid rgba(99, 102, 241, 0.5);
+      border-radius: 12px;
+      background: linear-gradient(145deg, #1a1a2e 0%, #16213e 100%);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.37);
+    }
+
+    /* 过渡动画 */
+    .screen-transition {
+      transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    /* 排行榜项动画 */
+    .rank-item {
+      transition: transform 0.2s ease, background-color 0.2s ease;
+    }
+    .rank-item:hover {
+      transform: translateX(6px);
+      background-color: rgba(255, 255, 255, 0.08) !important;
+    }
+
+    /* 排行榜前三名标识 */
+    .rank-item:nth-child(1) { color: #ffd700; font-weight: 700; }
+    .rank-item:nth-child(2) { color: #c0c0c0; font-weight: 700; }
+    .rank-item:nth-child(3) { color: #cd7f32; font-weight: 700; }
+
+    /* 自定义滚动条 */
+    ::-webkit-scrollbar {
+      width: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(99, 102, 241, 0.5);
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(99, 102, 241, 0.7);
+    }
+  </style>
+
+  <!-- Tailwind 自定义配置 -->
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: '#6366f1',
+            secondary: '#10b981',
+            accent: '#ec4899',
+            dark: '#0f172a',
+            darker: '#020617',
+            light: '#f8fafc'
+          },
+          fontFamily: {
+            game: ['"Press Start 2P"', 'cursive', 'sans-serif'],
+            sans: ['Inter', 'system-ui', 'sans-serif']
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-gradient-to-br from-darker to-dark min-h-screen flex flex-col items-center justify-center p-4 text-light overflow-x-hidden">
+  <!-- 登录界面 -->
+  <div id="loginScreen" class="screen-transition w-full max-w-md bg-dark/90 backdrop-blur-md rounded-2xl p-8 shadow-2xl border border-primary/30">
+    <h1 class="text-3xl font-game text-center mb-8 text-primary">
+      <i class="fas fa-bricks mr-2"></i>炫彩打砖块
+    </h1>
+    <div class="mb-6 space-y-2">
+      <label for="playerName" class="block text-sm font-medium text-light/80">请输入你的姓名</label>
+      <input 
+        type="text" 
+        id="playerName" 
+        placeholder="输入姓名开始挑战" 
+        class="w-full px-4 py-3 rounded-lg bg-light/10 border border-primary/30 focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all focus:border-transparent"
+        autocomplete="off"
+      >
+    </div>
+    <button 
+      id="loginBtn" 
+      class="w-full bg-primary hover:bg-primary/80 text-white font-bold py-3 px-4 rounded-lg transition-all shadow-lg hover:shadow-primary/30 hover:scale-[1.02] active:scale-[0.98] flex items-center justify-center gap-2"
+    >
+      <i class="fas fa-play"></i> 开始挑战
+    </button>
+  </div>
+
+  <!-- 游戏主界面 -->
+  <div id="gameScreen" class="screen-transition hidden flex flex-col items-center w-full max-w-2xl">
+    <div class="w-full flex flex-wrap justify-between items-center mb-4 gap-2">
+      <h2 class="text-2xl font-game text-primary">
+        <i class="fas fa-bricks mr-1"></i>炫彩打砖块
+      </h2>
+      <div class="flex gap-4 items-center">
+        <div class="text-xl font-bold flex items-center gap-1">
+          <i class="fas fa-star text-yellow-400"></i>
+          <span id="scoreDisplay">0</span>
+        </div>
+        <button 
+          id="showRankBtn" 
+          class="bg-secondary hover:bg-secondary/80 text-white px-3 py-2 rounded-lg transition-all shadow-md hover:shadow-secondary/30 flex items-center gap-1 text-sm"
+        >
+          <i class="fas fa-trophy"></i> 排行榜
+        </button>
+      </div>
+    </div>
+    <canvas id="gameCanvas" width="800" height="600"></canvas>
+
+    <!-- 游戏结束模态框 -->
+    <div id="gameOverModal" class="fixed inset-0 bg-black/70 flex items-center justify-center hidden z-50 backdrop-blur-sm">
+      <div class="bg-dark/95 rounded-2xl p-8 max-w-md w-full text-center border border-primary/30 shadow-2xl transform transition-all duration-300 scale-100">
+        <h3 class="text-2xl font-game mb-4" id="gameOverTitle"></h3>
+        <div class="mb-6">
+          <p class="text-xl mb-2">你的最终分数:</p>
+          <p class="text-4xl font-bold text-secondary" id="finalScore"></p>
+        </div>
+        <div class="flex flex-wrap gap-3 justify-center">
+          <button 
+            id="playAgainBtn" 
+            class="bg-primary hover:bg-primary/80 text-white font-bold py-3 px-6 rounded-lg transition-all shadow-lg hover:shadow-primary/30 hover:scale-[1.03] active:scale-[0.98]"
+          >
+            <i class="fas fa-redo mr-1"></i> 再来一局
+          </button>
+          <button 
+            id="backToRankBtn" 
+            class="bg-secondary hover:bg-secondary/80 text-white font-bold py-3 px-6 rounded-lg transition-all shadow-lg hover:shadow-secondary/30 hover:scale-[1.03] active:scale-[0.98]"
+          >
+            <i class="fas fa-trophy mr-1"></i> 查看排名
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 排行榜界面 -->
+  <div id="rankScreen" class="screen-transition hidden w-full max-w-md bg-dark/90 backdrop-blur-md rounded-2xl p-8 shadow-2xl border border-primary/30">
+    <div class="flex justify-between items-center mb-6">
+      <h2 class="text-2xl font-game text-primary flex items-center gap-2">
+        <i class="fas fa-trophy text-yellow-400"></i> 巅峰排行榜
+      </h2>
+      <button 
+        id="backToGameBtn" 
+        class="bg-primary hover:bg-primary/80 text-white px-3 py-2 rounded-lg transition-all shadow-md hover:shadow-primary/30 flex items-center gap-1 text-sm"
+      >
+        <i class="fas fa-arrow-left"></i> 返回游戏
+      </button>
+    </div>
+    <div id="rankList" class="space-y-3 max-h-[70vh] overflow-y-auto pr-2">
+      <div class="text-center text-gray-400 py-4" id="loadingRank">
+        <i class="fas fa-spinner fa-spin mr-2"></i>加载排行榜中...
+      </div>
+    </div>
+  </div>
+
+  <!-- Firebase SDK -->
+  <script src="https://www.gstatic.com/firebasejs/10.10.0/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.10.0/firebase-database.js"></script>
+
+  <script>
+    // ======================== Firebase 配置 ========================
+    // 请替换为你自己的Firebase项目信息
+    // 注意：生产环境请设置严格的数据库安全规则！
+    const firebaseConfig = {
+  apiKey: "AIzaSyBVYQUgmIQipf_IPu8_7Bc_MKNa4lbDVJw",
+  authDomain: "my-broken-brick-game.firebaseapp.com",
+  databaseURL: "https://my-broken-brick-game-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "my-broken-brick-game",
+  storageBucket: "my-broken-brick-game.firebasestorage.app",
+  messagingSenderId: "1035567541742",
+  appId: "1:1035567541742:web:3fb25bd498bbbd1949f2ff",
+  measurementId: "G-FLDXZNB9C2"
+};
+
+
+    // 推荐的Firebase数据库规则（开发环境）：
+    // {
+    //   "rules": {
+    //     ".read": true,
+    //     ".write": true
+    //   }
+    // }
+    // 生产环境请设置更严格的规则，例如验证用户身份
+
+    // ======================== 全局变量 ========================
+    let playerName = '';
+    let score = 0;
+    let gameLoop;
+    let isGameActive = false;
+
+    // DOM 元素引用
+    const DOM = {
+      loginScreen: document.getElementById('loginScreen'),
+      gameScreen: document.getElementById('gameScreen'),
+      rankScreen: document.getElementById('rankScreen'),
+      playerName: document.getElementById('playerName'),
+      loginBtn: document.getElementById('loginBtn'),
+      showRankBtn: document.getElementById('showRankBtn'),
+      backToGameBtn: document.getElementById('backToGameBtn'),
+      backToRankBtn: document.getElementById('backToRankBtn'),
+      playAgainBtn: document.getElementById('playAgainBtn'),
+      gameOverModal: document.getElementById('gameOverModal'),
+      gameOverTitle: document.getElementById('gameOverTitle'),
+      finalScore: document.getElementById('finalScore'),
+      scoreDisplay: document.getElementById('scoreDisplay'),
+      rankList: document.getElementById('rankList'),
+      loadingRank: document.getElementById('loadingRank'),
+      canvas: document.getElementById('gameCanvas'),
+    };
+
+    // 获取Canvas上下文
+    const ctx = DOM.canvas.getContext('2d');
+
+    // ======================== 游戏核心对象 ========================
+    //  paddle 挡板
+    const paddle = {
+      width: 120,
+      height: 20,
+      x: DOM.canvas.width / 2 - 60,
+      y: DOM.canvas.height - 40,
+      speed: 10,
+      dx: 0
+    };
+
+    // 球
+    const ball = {
+      x: DOM.canvas.width / 2,
+      y: DOM.canvas.height / 2,
+      size: 12,
+      speed: 5,
+      dx: 3,
+      dy: -3
+    };
+
+    // 砖块配置
+    const brickConfig = {
+      rowCount: 5,
+      columnCount: 8,
+      width: 80,
+      height: 25,
+      padding: 15,
+      offsetTop: 40,
+      offsetLeft: 60,
+      colors: ['#ec4899', '#8b5cf6', '#3b82f6', '#10b981', '#f59e0b']
+    };
+
+    // 砖块数组
+    let bricks = [];
+
+    // ======================== 游戏初始化函数 ========================
+    function initBricks() {
+      bricks = [];
+      for (let c = 0; c < brickConfig.columnCount; c++) {
+        bricks[c] = [];
+        for (let r = 0; r < brickConfig.rowCount; r++) {
+          bricks[c][r] = { x: 0, y: 0, status: 1 };
+        }
+      }
+    }
+
+    // ======================== 游戏绘制函数 ========================
+    function drawPaddle() {
+      ctx.beginPath();
+      ctx.roundRect(paddle.x, paddle.y, paddle.width, paddle.height, [10]);
+      ctx.fillStyle = '#6366f1';
+      ctx.fill();
+      ctx.strokeStyle = '#818cf8';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.closePath();
+    }
+
+    function drawBall() {
+      ctx.beginPath();
+      ctx.arc(ball.x, ball.y, ball.size, 0, Math.PI * 2);
+      ctx.fillStyle = '#10b981';
+      ctx.fill();
+      ctx.strokeStyle = '#34d399';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.closePath();
+    }
+
+    function drawBricks() {
+      for (let c = 0; c < brickConfig.columnCount; c++) {
+        for (let r = 0; r < brickConfig.rowCount; r++) {
+          if (bricks[c][r].status === 1) {
+            const brickX = c * (brickConfig.width + brickConfig.padding) + brickConfig.offsetLeft;
+            const brickY = r * (brickConfig.height + brickConfig.padding) + brickConfig.offsetTop;
+            bricks[c][r].x = brickX;
+            bricks[c][r].y = brickY;
+            
+            ctx.beginPath();
+            ctx.roundRect(brickX, brickY, brickConfig.width, brickConfig.height, [6]);
+            ctx.fillStyle = brickConfig.colors[r];
+            ctx.fill();
+            ctx.strokeStyle = brickConfig.colors[r] + '80';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+            ctx.closePath();
+          }
+        }
+      }
+    }
+
+    function updateScoreDisplay() {
+      DOM.scoreDisplay.textContent = score;
+    }
+
+    // ======================== 碰撞检测 ========================
+    function collisionDetection() {
+      // 砖块碰撞检测
+      for (let c = 0; c < brickConfig.columnCount; c++) {
+        for (let r = 0; r < brickConfig.rowCount; r++) {
+          const b = bricks[c][r];
+          if (b.status === 1) {
+            if (
+              ball.x > b.x && 
+              ball.x < b.x + brickConfig.width && 
+              ball.y > b.y && 
+              ball.y < b.y + brickConfig.height
+            ) {
+              ball.dy = -ball.dy;
+              b.status = 0;
+              score += 10;
+              updateScoreDisplay();
+
+              // 检查是否所有砖块都被打破
+              if (isAllBricksBroken()) {
+                gameWin();
+              }
+            }
+          }
+        }
+      }
+
+      // 挡板碰撞检测 - 增加角度变化，提升游戏性
+      if (
+        ball.y + ball.size > paddle.y && 
+        ball.x > paddle.x && 
+        ball.x < paddle.x + paddle.width &&
+        ball.dy > 0 // 只有向下运动时才碰撞
+      ) {
+        const hitPosition = ball.x - (paddle.x + paddle.width / 2);
+        ball.dx = hitPosition * 0.22;
+        ball.dy = -Math.abs(ball.dy); // 确保向上反弹
+      }
+
+      // 左右墙壁碰撞
+      if (ball.x + ball.size > DOM.canvas.width || ball.x - ball.size < 0) {
+        ball.dx = -ball.dx;
+        // 增加轻微速度提升
+        ball.dx *= 1.01;
+        ball.dy *= 1.01;
+      }
+
+      // 顶部墙壁碰撞
+      if (ball.y - ball.size < 0) {
+        ball.dy = -ball.dy;
+      }
+
+      // 底部边界 - 游戏结束
+      if (ball.y + ball.size > DOM.canvas.height) {
+        gameOver();
+      }
+    }
+
+    // 检查是否所有砖块都被打破
+    function isAllBricksBroken() {
+      return bricks.every(column => column.every(brick => brick.status === 0));
+    }
+
+    // ======================== 游戏状态更新 ========================
+    function updateGameState() {
+      // 更新挡板位置
+      paddle.x += paddle.dx;
+      // 边界限制
+      if (paddle.x < 0) paddle.x = 0;
+      if (paddle.x + paddle.width > DOM.canvas.width) {
+        paddle.x = DOM.canvas.width - paddle.width;
+      }
+
+      // 更新球位置
+      ball.x += ball.dx;
+      ball.y += ball.dy;
+
+      // 碰撞检测
+      collisionDetection();
+    }
+
+    // 游戏主绘制循环
+    function gameDrawLoop() {
+      // 清空画布
+      ctx.clearRect(0, 0, DOM.canvas.width, DOM.canvas.height);
+
+      // 绘制所有元素
+      drawPaddle();
+      drawBall();
+      drawBricks();
+
+      // 更新游戏状态
+      updateGameState();
+    }
+
+    // ======================== 游戏控制函数 ========================
+    function startGame() {
+      // 重置游戏状态
+      score = 0;
+      updateScoreDisplay();
+      
+      // 重置挡板位置
+      paddle.x = DOM.canvas.width / 2 - paddle.width / 2;
+      paddle.dx = 0;
+      
+      // 重置球位置和速度
+      ball.x = DOM.canvas.width / 2;
+      ball.y = DOM.canvas.height / 2;
+      ball.dx = Math.random() > 0.5 ? 3 : -3;
+      ball.dy = -3;
+      ball.speed = 5;
+
+      // 初始化砖块
+      initBricks();
+      isGameActive = true;
+
+      // 启动游戏循环
+      if (gameLoop) clearInterval(gameLoop);
+      gameLoop = setInterval(gameDrawLoop, 1000 / 60);
+    }
+
+    function gameWin() {
+      endGameFlow('恭喜通关! 🎉');
+    }
+
+    function gameOver() {
+      endGameFlow('游戏结束');
+    }
+
+    function endGameFlow(title) {
+      isGameActive = false;
+      clearInterval(gameLoop);
+      
+      // 更新模态框内容
+      DOM.gameOverTitle.textContent = title;
+      DOM.finalScore.textContent = score;
+      
+      // 显示模态框
+      DOM.gameOverModal.classList.remove('hidden');
+      
+      // 保存分数到Firebase
+      saveScoreToFirebase();
+    }
+
+    // ======================== Firebase 交互 ========================
+    function saveScoreToFirebase() {
+      if (!playerName || score === 0) return;
+      
+      scoresRef.push({
+        name: playerName,
+        score: score,
+        timestamp: firebase.database.ServerValue.TIMESTAMP
+      });
+    }
+
+    function loadRankings() {
+      DOM.rankList.innerHTML = `
+        <div class="text-center text-gray-400 py-4">
+          <i class="fas fa-spinner fa-spin mr-2"></i>加载排行榜中...
+        </div>
+      `;
+      
+      // 获取前10名高分 - 按分数降序，相同分数按时间升序
+      scoresRef.orderByChild('score').limitToLast(10).on('value', (snapshot) => {
+        const scores = [];
+        snapshot.forEach((childSnapshot) => {
+          const data = childSnapshot.val();
+          scores.push({
+            name: data.name,
+            score: data.score,
+            timestamp: data.timestamp
+          });
+        });
+
+        // 反转数组，让高分在前
+        scores.reverse();
+
+        // 生成排名列表
+        if (scores.length === 0) {
+          DOM.rankList.innerHTML = `
+            <div class="text-center text-gray-400 py-8">
+              <i class="fas fa-trophy text-4xl mb-3 opacity-30"></i>
+              <p>暂无排名数据</p>
+              <p class="text-sm mt-2 text-gray-500">成为第一个挑战的玩家吧!</p>
+            </div>
+          `;
+          return;
+        }
+
+        DOM.rankList.innerHTML = '';
+        scores.forEach((item, index) => {
+          const rankItem = document.createElement('div');
+          rankItem.className = `rank-item flex justify-between items-center p-3 bg-light/5 rounded-lg border border-primary/20`;
+          rankItem.innerHTML = `
+            <div class="flex items-center">
+              <span class="w-8 text-right mr-3 font-bold">${index + 1}.</span>
+              <span class="truncate max-w-[120px]">${item.name}</span>
+            </div>
+            <span class="font-bold text-secondary">${item.score}</span>
+          `;
+          DOM.rankList.appendChild(rankItem);
+        });
+      }, (error) => {
+        DOM.rankList.innerHTML = `
+          <div class="text-center text-red-400 py-4">
+            <i class="fas fa-exclamation-circle mr-2"></i>加载排行榜失败，请重试
+          </div>
+        `;
+        console.error('排行榜加载失败:', error);
+      });
+    }
+
+    // ======================== 键盘控制 ========================
+    function keyDownHandler(e) {
+      if (!isGameActive) return;
+      
+      if (e.key === 'ArrowRight' || e.key === 'Right') {
+        paddle.dx = paddle.speed;
+      } else if (e.key === 'ArrowLeft' || e.key === 'Left') {
+        paddle.dx = -paddle.speed;
+      }
+    }
+
+    function keyUpHandler(e) {
+      if (
+        e.key === 'ArrowRight' || 
+        e.key === 'Right' || 
+        e.key === 'ArrowLeft' || 
+        e.key === 'Left'
+      ) {
+        paddle.dx = 0;
+      }
+    }
+
+    // ======================== 事件监听 ========================
+    function initEventListeners() {
+      // 键盘事件
+      document.addEventListener('keydown', keyDownHandler, false);
+      document.addEventListener('keyup', keyUpHandler, false);
+
+      // 登录按钮
+      DOM.loginBtn.addEventListener('click', () => {
+        const name = DOM.playerName.value.trim();
+        if (!name) {
+          alert('请输入你的姓名');
+          return;
+        }
+        playerName = name;
+        DOM.loginScreen.classList.add('hidden');
+        DOM.gameScreen.classList.remove('hidden');
+        startGame();
+        loadRankings();
+      });
+
+      // 输入框回车登录
+      DOM.playerName.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') DOM.loginBtn.click();
+      });
+
+      // 显示排行榜
+      DOM.showRankBtn.addEventListener('click', () => {
+        DOM.gameScreen.classList.add('hidden');
+        DOM.rankScreen.classList.remove('hidden');
+        loadRankings();
+      });
+
+      // 返回游戏
+      DOM.backToGameBtn.addEventListener('click', () => {
+        DOM.rankScreen.classList.add('hidden');
+        DOM.gameScreen.classList.remove('hidden');
+      });
+
+      // 游戏结束后查看排名
+      DOM.backToRankBtn.addEventListener('click', () => {
+        DOM.gameOverModal.classList.add('hidden');
+        DOM.gameScreen.classList.add('hidden');
+        DOM.rankScreen.classList.remove('hidden');
+        loadRankings();
+      });
+
+      // 再来一局
+      DOM.playAgainBtn.addEventListener('click', () => {
+        DOM.gameOverModal.classList.add('hidden');
+        startGame();
+      });
+    }
+
+    // ======================== 初始化游戏 ========================
+    function initGame() {
+      initEventListeners();
+      loadRankings();
+    }
+
+    // 启动游戏
+    window.addEventListener('load', initGame);
+  </script>
+</body>
+</html>
